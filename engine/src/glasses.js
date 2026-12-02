@@ -133,30 +133,22 @@ export function buildProceduralGlasses(spec) {
 /**
  * Prepares a front product photo in place (RGBA bytes):
  *  - keyWhite: turns a plain white/light studio background transparent
- *  - returns the bounding box of the remaining (opaque) frame pixels, so the
+ *  - returns the bounding box of the frame's pixels (see frameBox), so the
  *    crop is tight to the frame and its width can be mapped to totalWidth.
  *  - edgeColor: average colour of the outer 8% columns (the endpieces), used
  *    for the temples, which a front photo doesn't show.
  */
 export function keyAndTrim(rgba, w, h, { keyWhite = false, threshold = 238, soft = 22, alphaMin = 24 } = {}) {
-  let x0 = w, y0 = h, x1 = -1, y1 = -1;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      if (keyWhite) {
-        const m = Math.min(rgba[i], rgba[i + 1], rgba[i + 2]);
-        if (m >= threshold) rgba[i + 3] = 0;
-        else if (m > threshold - soft) rgba[i + 3] = Math.min(rgba[i + 3], Math.round(255 * (threshold - m) / soft));
-      }
-      if (rgba[i + 3] > alphaMin) {
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
-      }
+  if (keyWhite) {
+    for (let i = 0; i < rgba.length; i += 4) {
+      const m = Math.min(rgba[i], rgba[i + 1], rgba[i + 2]);
+      if (m >= threshold) rgba[i + 3] = 0;
+      else if (m > threshold - soft) rgba[i + 3] = Math.min(rgba[i + 3], Math.round(255 * (threshold - m) / soft));
     }
   }
-  if (x1 < 0) return { box: null, edgeColor: null };
+  const box = frameBox(rgba, w, h, alphaMin);
+  if (!box) return { box: null, edgeColor: null };
+  const { x0, y0, x1, y1 } = box;
   const band = Math.max(1, Math.round((x1 - x0 + 1) * 0.08));
   let r = 0, g = 0, b = 0, n = 0;
   for (let y = y0; y <= y1; y++) {
@@ -166,7 +158,71 @@ export function keyAndTrim(rgba, w, h, { keyWhite = false, threshold = 238, soft
     }
   }
   const hex = (v) => Math.round(v / Math.max(n, 1)).toString(16).padStart(2, '0');
-  return { box: { x0, y0, x1, y1 }, edgeColor: n ? `#${hex(r)}${hex(g)}${hex(b)}` : null };
+  return { box, edgeColor: n ? `#${hex(r)}${hex(g)}${hex(b)}` : null };
+}
+
+/**
+ * Bounding box of the frame in a keyed photo: the opaque pixels, less stray
+ * marks — dust, or a smudge at the photo's edge the keying left behind.
+ * Opaque pixels are grouped into connected pieces (on a coarse grid, so the
+ * gaps inside a frame don't split it); a piece counts if it is at least 1% of
+ * the largest, or 10% if it touches the photo's edge. Nose pads and the
+ * parts of a rimless frame pass; a speck in a corner, which would stretch
+ * the box and so shrink the frame and move it off the eyes, does not.
+ */
+export function frameBox(rgba, w, h, alphaMin = 24) {
+  const S = Math.max(1, Math.round(Math.max(w, h) / 400));
+  const gw = Math.ceil(w / S);
+  const gh = Math.ceil(h / S);
+  const cell = new Uint8Array(gw * gh);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (rgba[(y * w + x) * 4 + 3] > alphaMin) cell[((y / S) | 0) * gw + ((x / S) | 0)] = 1;
+    }
+  }
+  const label = new Int32Array(gw * gh);
+  const pieces = [];
+  const stack = [];
+  for (let s = 0; s < cell.length; s++) {
+    if (!cell[s] || label[s]) continue;
+    const id = pieces.length + 1;
+    label[s] = id;
+    stack.push(s);
+    let area = 0;
+    let edge = false;
+    while (stack.length) {
+      const c = stack.pop();
+      area++;
+      const cx = c % gw;
+      const cy = (c / gw) | 0;
+      if (cx === 0 || cy === 0 || cx === gw - 1 || cy === gh - 1) edge = true;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+          const k = ny * gw + nx;
+          if (cell[k] && !label[k]) { label[k] = id; stack.push(k); }
+        }
+      }
+    }
+    pieces.push({ area, edge });
+  }
+  if (!pieces.length) return null;
+  const largest = Math.max(...pieces.map((p) => p.area));
+  const keep = pieces.map((p) => p.area >= largest * (p.edge ? 0.1 : 0.01));
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (rgba[(y * w + x) * 4 + 3] <= alphaMin) continue;
+      if (!keep[label[((y / S) | 0) * gw + ((x / S) | 0)] - 1]) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  return { x0, y0, x1, y1 };
 }
 
 export function hasTransparency(rgba) {

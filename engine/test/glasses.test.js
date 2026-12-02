@@ -47,3 +47,21 @@ test('front photo: white background keyed out and cropped tight to the frame', a
   assert.equal(px[3], 0, 'background is transparent');
   assert.equal(px[(2 * w + 3) * 4 + 3], 255, 'frame stays opaque');
 });
+
+test('keyAndTrim leaves a speck at the photo edge out of the crop', async () => {
+  const { keyAndTrim } = await import('../src/glasses.js');
+  // 40x30 white image: a dark frame x=8..31, y=6..13, and a small smudge in
+  // the bottom-left corner that the white keying doesn't remove.
+  const w = 40, h = 30;
+  const px = new Uint8ClampedArray(w * h * 4).fill(255);
+  const paint = (xa, xb, ya, yb, v) => {
+    for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
+      const i = (y * w + x) * 4;
+      px[i] = v; px[i + 1] = v; px[i + 2] = v;
+    }
+  };
+  paint(8, 31, 6, 13, 40);
+  paint(0, 2, 29, 29, 200);
+  const { box } = keyAndTrim(px, w, h, { keyWhite: true });
+  assert.deepEqual(box, { x0: 8, y0: 6, x1: 31, y1: 13 });
+});

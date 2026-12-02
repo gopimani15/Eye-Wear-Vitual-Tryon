@@ -1,3 +1,7 @@
+## 0.1.3
+
+* Front photos: stray marks the keying leaves — dust, a smudge or reflection at the photo's edge — no longer count as part of the frame. One in a corner used to stretch the crop, so the frame was drawn too small and too high, above the eyes.
+
 ## 0.1.2
 
 * PD is now the distance PD a prescription states. Looking at the screen turns the eyes in, so the camera sees a near PD 2-3 mm smaller; the engine estimates the viewing distance from the iris and the camera's field of view and corrects for it (`cameraDiagonalFovDeg`, default 75; `eyeRotationMm`, default 11, 0 turns it off). Mono PDs too. Frames are still drawn at the PD the camera sees, and a manual PD is taken as a distance PD.
