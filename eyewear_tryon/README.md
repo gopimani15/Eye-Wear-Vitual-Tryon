@@ -110,7 +110,7 @@ For production, self-host the MediaPipe files and pass their locations through `
 
 ## Engine source
 
-The web engine (`assets/tryon.js` in `eyewear_tryon_web`) is built from the `engine/` folder of the [repository](https://github.com/gopimani15/flutter-plugin), which also has its tests and a standalone demo page.
+The web engine (`assets/tryon.js` in `eyewear_tryon_web`) is built from the `engine/` folder of the [repository](https://github.com/gopimani15/Eye-Wear-Vitual-Tryon), which also has its tests and a standalone demo page.
 
 ## GLB model convention
 
